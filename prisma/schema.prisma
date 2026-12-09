@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  student
+  organizer
+  admin
+}
+
+enum VerificationStatus {
+  verified
+  pending
+  rejected
+}
+
+enum OpportunityStatus {
+  Open
+  Full
+  Completed
+  Cancelled
+}
+
+enum SignupStatus {
+  Pending
+  Approved
+  Rejected
+  Cancelled
+}
+
+enum AttendanceDecision {
+  PendingSession
+  PendingApproval
+  Approved
+  Rejected
+}
+
+enum ReminderType {
+  h24       @map("24h")
+  event_day
+  h1        @map("1h")
+}
+
+enum ReminderStatus {
+  pending
+  sent
+  cancelled
+}
+
+model User {
+  id                  String             @id
+  email               String             @unique
+  passwordHash        String             @map("password_hash")
+  fullName            String             @map("full_name")
+  role                UserRole
+  college             String?
+  course              String?
+  interests           String[]           @default([])
+  organizationName    String?            @map("organization_name")
+  organizationType    String?            @map("organization_type")
+  organizationDetails String?            @map("organization_details")
+  verificationStatus  VerificationStatus @default(verified) @map("verification_status")
+  verificationNotes   String?            @map("verification_notes")
+  verifiedAt          DateTime?          @map("verified_at")
+  verifiedBy          String?            @map("verified_by")
+  isDemo              Boolean            @default(false) @map("is_demo")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  sessions           AuthSession[]
+  opportunities      Opportunity[]
+  signups            Signup[]
+  approvedAttendance Attendance[]        @relation("ApprovedByUser")
+  notifications      Notification[]
+  scheduledReminders ScheduledReminder[]
+  pushSubscriptions  PushSubscription[]
+  preferences        UserPreference?
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String    @id
+  userId    String    @map("user_id")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("auth_sessions")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}
+
+model Opportunity {
+  id               String            @id
+  organizerId      String            @map("organizer_id")
+  title            String
+  summary          String
+  description      String
+  responsibilities String[]          @default([])
+  requirements     String[]          @default([])
+  organizerName    String            @map("organizer_name")
+  organizerType    String            @map("organizer_type")
+  organizerEmail   String            @map("organizer_email")
+  cause            String
+  category         String
+  date             String
+  startTime        String            @map("start_time")
+  endTime          String            @map("end_time")
+  startAt          DateTime          @map("start_at")
+  isWeekend        Boolean           @map("is_weekend")
+  location         String
+  address          String
+  isRemote         Boolean           @map("is_remote")
+  timezone         String            @default("America/Los_Angeles")
+  capacity         Int
+  registeredCount  Int               @default(0) @map("registered_count")
+  hours            Float
+  imageUrl         String?           @map("image_url")
+  accentTone       String            @default("blue") @map("accent_tone")
+  status           OpportunityStatus @default(Open)
+  updatedBy        String?           @map("updated_by")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime?         @map("updated_at")
+
+  organizer          User                @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  signups            Signup[]
+  notifications      Notification[]
+  scheduledReminders ScheduledReminder[]
+
+  @@index([organizerId])
+  @@index([cause, status])
+  @@index([startAt])
+  @@map("opportunities")
+}
+
+model Signup {
+  id                     String       @id
+  opportunityId          String       @map("opportunity_id")
+  userId                 String       @map("user_id")
+  status                 SignupStatus @default(Approved)
+  studentName            String       @map("student_name")
+  studentEmail           String       @map("student_email")
+  academicProgram        String       @map("academic_program")
+  registeredAt           String       @map("registered_at")
+  note                   String       @default("")
+  recordOrigin           String       @default("api-verified") @map("record_origin")
+  includeOneHourReminder Boolean      @default(true) @map("include_one_hour_reminder")
+  createdAt              DateTime     @default(now()) @map("created_at")
+  updatedAt              DateTime     @updatedAt @map("updated_at")
+
+  opportunity        Opportunity         @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attendance         Attendance?
+  scheduledReminders ScheduledReminder[]
+
+  @@unique([opportunityId, userId])
+  @@index([userId])
+  @@index([opportunityId, status])
+  @@map("signups")
+}
+
+model Attendance {
+  id             String             @id
+  signupId       String             @unique @map("signup_id")
+  status         AttendanceDecision @default(PendingSession)
+  approvedBy     String?            @map("approved_by")
+  approvedByName String?            @map("approved_by_name")
+  verifiedHours  Float              @default(0) @map("verified_hours")
+  reviewedAt     DateTime?          @map("reviewed_at")
+  notes          String?
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  signup   Signup @relation(fields: [signupId], references: [id], onDelete: Cascade)
+  approver User?  @relation("ApprovedByUser", fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  @@index([approvedBy])
+  @@map("attendance")
+}
+
+model Notification {
+  id            String   @id
+  userId        String   @map("user_id")
+  opportunityId String?  @map("opportunity_id")
+  referenceKey  String?  @map("reference_key")
+  type          String
+  title         String
+  message       String
+  isRead        Boolean  @default(false) @map("is_read")
+  dedupKey      String?  @unique @map("dedup_key")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model ScheduledReminder {
+  id              String         @id
+  userId          String         @map("user_id")
+  opportunityId   String         @map("opportunity_id")
+  signupId        String         @map("signup_id")
+  reminderType    ReminderType   @map("reminder_type")
+  scheduledForUtc DateTime       @map("scheduled_for_utc")
+  timezone        String
+  status          ReminderStatus @default(pending)
+  sentAt          DateTime?      @map("sent_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  signup      Signup      @relation(fields: [signupId], references: [id], onDelete: Cascade)
+
+  @@unique([signupId, reminderType])
+  @@index([status, scheduledForUtc])
+  @@map("scheduled_reminders")
+}
+
+model PushSubscription {
+  id        String   @id
+  userId    String   @map("user_id")
+  endpoint  String
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, endpoint])
+  @@map("push_subscriptions")
+}
+
+model UserPreference {
+  userId                 String   @id @map("user_id")
+  includeOneHourReminder Boolean  @default(true) @map("include_one_hour_reminder")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}

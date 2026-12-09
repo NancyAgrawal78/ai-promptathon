@@ -1,0 +1,6 @@
+{
+  "name": "Volunteer Connect Platform",
+  "description": "Discover community volunteering opportunities, track commitments and hours, and manage registrations and attendance approvals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
